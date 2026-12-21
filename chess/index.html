@@ -1,6 +1,81 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#161616"><title>Chess</title>  
-  <script type="module" crossorigin src="./assets/index-CmgSk6XC.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C_3xiE60.css">
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161616">
+  <title>Chess</title>
+  <script type="module" src="./assets/game.js"></script>
+  <link rel="stylesheet" href="./assets/index-C_3xiE60.css">
+  <link rel="stylesheet" href="./assets/review.css">
 </head>
-<body><main class="app"><section class="board-wrap"><div id="board"></div></section><aside class="panel"><div class="toolbar"><label for="mode">Play against</label><select id="mode"><option value="friend">Friend (same device)</option><option value="engine">Stockfish</option></select></div><div id="engine-controls"><label for="elo">Stockfish Elo: <strong id="elo-value">1500</strong></label><input id="elo" type="range" min="1320" max="3190" step="10" value="1500"><label for="color">Your pieces</label><select id="color"><option value="white">White</option><option value="black">Black</option></select></div><div id="status" role="status">White to move</div><div class="buttons"><button id="new">New game</button><button id="undo">Undo</button><button id="flip">Flip board</button><button id="pgn">Copy PGN</button></div><div id="moves" aria-label="Move history"></div><small id="engine-status"></small></aside></main><div id="promotion" class="promotion" hidden><div class="promotion-box"><div>Promote to:</div><div id="promotion-choices"></div><button id="cancel-promotion">Cancel</button></div></div></body></html>
+<body>
+  <main class="app" id="app">
+    <section class="board-area" aria-label="Chessboard">
+      <div id="review-eval" class="eval-bar" aria-hidden="true" hidden><div id="eval-white"></div></div>
+      <div class="board-wrap"><div id="board"></div></div>
+    </section>
+    <aside class="panel" id="play-panel">
+      <div class="toolbar"><label for="mode">Play against</label><select id="mode"><option value="friend">Friend (same device)</option><option value="engine">Stockfish</option></select></div>
+      <div id="engine-controls"><label for="elo">Stockfish Elo: <strong id="elo-value">1500</strong></label><input id="elo" type="range" min="1320" max="3190" step="10" value="1500"><label for="color">Your pieces</label><select id="color"><option value="white">White</option><option value="black">Black</option></select></div>
+      <div id="status" role="status">White to move</div>
+      <div class="buttons"><button id="new">New game</button><button id="undo">Undo</button><button id="flip">Flip board</button><button id="pgn">Copy PGN</button></div>
+      <button id="review-game" class="review-primary" type="button">Review game</button>
+      <div id="moves" aria-label="Move history"></div>
+      <small id="engine-status"></small>
+    </aside>
+    <aside class="panel" id="review-panel" aria-label="Game review" hidden>
+      <header class="review-header">
+        <h1>Game review</h1>
+        <button id="review-close" type="button">Back to game</button>
+      </header>
+      <div id="review-empty" hidden><p>Play a few moves or import a PGN to start a review.</p></div>
+      <div id="review-content" hidden>
+        <div class="review-summary">
+          <div class="review-accuracy" title="Estimated accuracy from the change in winning chances on each move">
+            <div><span class="player-dot white"></span>White<strong id="accuracy-white">—</strong></div>
+            <div><span class="player-dot black"></span>Black<strong id="accuracy-black">—</strong></div>
+            <small>Estimated accuracy</small>
+          </div>
+          <div class="review-issues" aria-label="Jump to a move needing improvement">
+            <button id="review-inaccuracy" class="inaccuracy" type="button">Inaccuracies <strong>0</strong></button>
+            <button id="review-mistake" class="mistake" type="button">Mistakes <strong>0</strong></button>
+            <button id="review-blunder" class="blunder" type="button">Blunders <strong>0</strong></button>
+          </div>
+          <div class="analysis-progress">
+            <div><span id="analysis-status" role="status"></span><button id="analysis-toggle" type="button">Pause</button></div>
+            <progress id="analysis-progress" value="0" max="1" aria-label="Positions analyzed"></progress>
+          </div>
+          <canvas id="review-chart" width="600" height="120" role="img" aria-label="Evaluation history. White advantage above center; black advantage below. Click or use the move navigation to explore."></canvas>
+        </div>
+        <div class="review-navigation" aria-label="Review navigation">
+          <button id="review-first" type="button" title="Starting position" aria-label="Starting position">⏮</button>
+          <button id="review-prev" type="button" title="Previous move" aria-label="Previous move">‹</button>
+          <button id="review-next" type="button" title="Next move" aria-label="Next move">›</button>
+          <button id="review-last" type="button" title="Last move" aria-label="Last move">⏭</button>
+          <button id="review-flip" type="button" title="Flip board" aria-label="Flip board">⇅</button>
+        </div>
+        <section class="review-detail" aria-label="Selected position" aria-live="polite">
+          <div class="review-detail-heading"><strong id="review-position">Starting position</strong><span id="review-score" title="Positive evaluations favor White, negative evaluations favor Black">—</span></div>
+          <div id="review-rating"></div>
+          <p id="review-change"></p>
+          <p id="review-best"></p>
+          <p id="review-line"></p>
+          <button id="review-compare" type="button" aria-pressed="false" hidden>Compare moves</button>
+        </section>
+        <div id="review-moves" aria-label="Review move list"></div>
+      </div>
+      <details class="review-import" id="review-import">
+        <summary>Import PGN</summary>
+        <form id="review-import-form">
+          <label for="review-pgn">Paste a game in PGN format</label>
+          <textarea id="review-pgn" rows="4" required spellcheck="false" placeholder="1. e4 e5 2. Nf3 Nc6 …"></textarea>
+          <button type="submit">Review PGN</button>
+          <small id="import-error" role="alert"></small>
+        </form>
+      </details>
+    </aside>
+  </main>
+  <div id="promotion" class="promotion" hidden><div class="promotion-box"><div>Promote to:</div><div id="promotion-choices"></div><button id="cancel-promotion">Cancel</button></div></div>
+</body>
+</html>
