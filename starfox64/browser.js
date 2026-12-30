@@ -2,7 +2,7 @@ import createModule from './sf64-web.mjs';
 import { createGraphics } from './graphics.js';
 
 // Set to an authorized ROM URL, relative to this file or absolute with CORS enabled.
-const ROM_URL = '';
+const ROM_URL = 'https://cdn.jsdelivr.net/gh/wgfwpnew/assetsasd@main/starfox64/Star%20Fox%2064%20(USA)%20(Rev1).z64';
 const romSize = 0xC00000;
 const canvas = document.querySelector('canvas');
 const form = document.querySelector('form');
