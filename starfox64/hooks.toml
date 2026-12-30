@@ -1,0 +1,15 @@
+[[patches.hook]]
+func = "Load_RomFile"
+text = "load_overlays((uint32_t)ctx->r4, (int32_t)ctx->r5, (uint32_t)ctx->r6);"
+
+[[patches.hook]]
+func = "AudioHeap_DiscardSampleCaches"
+text = "web_patch_AudioHeap_DiscardSampleCaches(rdram, ctx); return;"
+
+[[patches.hook]]
+func = "Main_Initialize"
+text = "web_patch_Main_Initialize(rdram, ctx); return;"
+
+[[patches.hook]]
+func = "Main_GetNewTasks"
+text = "web_patch_Main_GetNewTasks(rdram, ctx); return;"

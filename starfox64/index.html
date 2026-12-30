@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Star Fox 64 Web</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #12171d; color: #eff4f8; }
+    body { margin: 0; padding: clamp(1rem, 4vw, 2.5rem); }
+    main { max-width: 48rem; margin: auto; }
+    h1 { margin: 0 0 1rem; font-size: clamp(1.45rem, 4vw, 2rem); font-weight: 650; }
+    form { margin-bottom: 1rem; }
+    label { display: block; margin-bottom: 0.5rem; }
+    #rom-picker { margin-bottom: 0.65rem; }
+    input { max-width: 100%; }
+    button { border: 0; border-radius: 0.35rem; padding: 0.5rem 1rem; background: #b2e9ff; color: #13232a; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    :focus-visible { outline: 2px solid #b2e9ff; outline-offset: 4px; }
+    canvas { display: block; width: 100%; aspect-ratio: 4 / 3; background: black; image-rendering: pixelated; }
+    #status { margin: 0.5rem 0; }
+    #status:empty { display: none; }
+    .error { color: #ffb0a7; }
+    details { margin-top: 1rem; }
+    summary { cursor: pointer; }
+    kbd { font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Star Fox 64 Web</h1>
+    <form>
+      <div id="rom-picker" hidden>
+        <label for="rom">Select your Star Fox 64 (USA) Rev 1 ROM</label>
+        <input id="rom" type="file" accept=".z64,.v64,.n64" required disabled>
+      </div>
+      <button id="start" type="submit" disabled>Play</button>
+    </form>
+    <canvas id="display" width="320" height="240" aria-label="Star Fox 64 game display"></canvas>
+    <p id="status" role="status" aria-live="polite"></p>
+    <details>
+      <summary>Controls</summary>
+      <p>Keyboard: <kbd>↑ ↓ ← →</kbd> stick, <kbd>Enter</kbd> Start, <kbd>X</kbd> A, <kbd>Z</kbd> B,
+        <kbd>A</kbd> Z trigger, <kbd>D</kbd> L, <kbd>F</kbd> R. Use <kbd>I J K L</kbd> for C buttons and <kbd>W S Q E</kbd>
+        for D-pad up, down, left, and right.</p>
+      <p>Gamepad: left stick, Menu/Start, bottom face button (A), left face button (B),
+        left trigger (Z), bumpers (L/R), right stick (C buttons), and D-pad.</p>
+    </details>
+  </main>
+  <script type="module" src="./browser.js"></script>
+</body>
+</html>

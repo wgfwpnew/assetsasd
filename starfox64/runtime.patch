@@ -1,0 +1,381 @@
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -22,9 +22,6 @@
+ #include "ultramodern/ultramodern.hpp"
+ #include "ultramodern/error_handling.hpp"
+ #include "librecomp/addresses.hpp"
+-#include "librecomp/mods.hpp"
+-#include "recompiler/live_recompiler.h"
+-
+ #ifdef _WIN32
+ #    define WIN32_LEAN_AND_MEAN
+ #    include <Windows.h>
+@@ -47,14 +44,10 @@
+ // Mutexes
+ std::mutex game_roms_mutex;
+ std::mutex current_game_mutex;
+-std::mutex mod_context_mutex{};
+-
+ // Global variables
+ std::filesystem::path config_path;
+ // Maps game_id to the game's entry.
+ std::unordered_map<std::u8string, recomp::GameEntry> game_roms {};
+-// The global mod context.
+-std::unique_ptr<recomp::mods::ModContext> mod_context = std::make_unique<recomp::mods::ModContext>();
+ // The project's version.
+ recomp::Version project_version;
+ // The current game's save type.
+@@ -74,79 +67,7 @@
+         std::lock_guard<std::mutex> lock(game_roms_mutex);
+         game_roms.insert({ entry.game_id, entry });
+     }
+-    if (!entry.mod_game_id.empty()) {
+-        std::lock_guard<std::mutex> lock(mod_context_mutex);
+-        mod_context->register_game(entry.mod_game_id);
+-    }
+-
+     return true;
+-}
+-
+-void recomp::mods::initialize_mods() {
+-    N64Recomp::live_recompiler_init();
+-    std::filesystem::create_directories(config_path / mods_directory);
+-    std::filesystem::create_directories(config_path / mod_config_directory);
+-    mod_context->set_mods_config_path(config_path / "mods.json");
+-    mod_context->set_mod_config_directory(config_path / mod_config_directory);
+-}
+-
+-void recomp::mods::register_embedded_mod(const std::string &mod_id, std::span<const uint8_t> mod_bytes) {
+-    std::lock_guard<std::mutex> lock(mod_context_mutex);
+-    mod_context->register_embedded_mod(mod_id, mod_bytes);
+-}
+-
+-void recomp::mods::scan_mods() {
+-    std::vector<recomp::mods::ModOpenErrorDetails> mod_open_errors;
+-    {
+-        std::lock_guard mod_lock{ mod_context_mutex };
+-        mod_open_errors = mod_context->scan_mod_folder(config_path / mods_directory);
+-    }
+-    for (const auto& cur_error : mod_open_errors) {
+-        printf("Error opening mod " PATHFMT ": %s (%s)\n", cur_error.mod_path.c_str(), recomp::mods::error_to_string(cur_error.error).c_str(), cur_error.error_param.c_str());
+-    }
+-
+-    mod_context->load_mods_config();
+-}
+-
+-void recomp::mods::close_mods() {
+-    {
+-        std::lock_guard mod_lock{ mod_context_mutex };
+-        mod_context->close_mods();
+-    }
+-}
+-
+-std::filesystem::path recomp::mods::get_mods_directory() {
+-    return config_path / mods_directory;
+-}
+-
+-recomp::mods::ModContentTypeId recomp::mods::register_mod_content_type(const ModContentType& type) {
+-    std::lock_guard mod_lock{ mod_context_mutex };
+-    return mod_context->register_content_type(type);
+-}
+-
+-bool recomp::mods::register_mod_container_type(const std::string& extension, const std::vector<ModContentTypeId>& content_types, bool requires_manifest) {
+-    std::lock_guard mod_lock{ mod_context_mutex };
+-    return mod_context->register_container_type(extension, content_types, requires_manifest);
+-}
+-
+-std::string recomp::mods::get_mod_display_name(size_t mod_index) {
+-    std::lock_guard mod_lock{ mod_context_mutex };
+-    return mod_context->get_mod_display_name(mod_index);
+-}
+-
+-std::filesystem::path recomp::mods::get_mod_path(size_t mod_index) {
+-    std::lock_guard mod_lock{ mod_context_mutex };
+-    return mod_context->get_mod_path(mod_index);
+-}
+-
+-std::pair<std::string, std::string> recomp::mods::get_mod_import_info(size_t mod_index, size_t import_index) {
+-    std::lock_guard mod_lock{ mod_context_mutex };
+-    return mod_context->get_mod_import_info(mod_index, import_index);
+-}
+-
+-recomp::mods::DependencyStatus recomp::mods::is_dependency_met(size_t mod_index, const std::string& dependency_id) {
+-    std::lock_guard mod_lock{ mod_context_mutex };
+-    return mod_context->is_dependency_met(mod_index, dependency_id);
+ }
+ 
+ bool check_hash(const std::vector<uint8_t>& rom_data, uint64_t expected_hash) {
+@@ -545,96 +466,6 @@
+     current_game.reset();
+ }
+ 
+-void recomp::mods::enable_mod(const std::string& mod_id, bool enabled) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->enable_mod(mod_id, enabled, true);
+-}
+-
+-bool recomp::mods::is_mod_enabled(const std::string& mod_id) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->is_mod_enabled(mod_id);
+-}
+-
+-bool recomp::mods::is_mod_auto_enabled(const std::string& mod_id) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->is_mod_auto_enabled(mod_id);
+-}
+-
+-const recomp::mods::ConfigSchema &recomp::mods::get_mod_config_schema(const std::string &mod_id) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->get_mod_config_schema(mod_id);
+-}
+-
+-const std::vector<char> &recomp::mods::get_mod_thumbnail(const std::string &mod_id) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->get_mod_thumbnail(mod_id);
+-}
+-
+-void recomp::mods::set_mod_config_value(size_t mod_index, const std::string &option_id, const ConfigValueVariant &value) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->set_mod_config_value(mod_index, option_id, value);
+-}
+-
+-void recomp::mods::set_mod_config_value(const std::string &mod_id, const std::string &option_id, const ConfigValueVariant &value) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->set_mod_config_value(mod_id, option_id, value);
+-}
+-
+-recomp::mods::ConfigValueVariant recomp::mods::get_mod_config_value(size_t mod_index, const std::string &option_id) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->get_mod_config_value(mod_index, option_id);
+-}
+-
+-recomp::mods::ConfigValueVariant recomp::mods::get_mod_config_value(const std::string &mod_id, const std::string &option_id) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->get_mod_config_value(mod_id, option_id);
+-}
+-
+-std::string recomp::mods::get_mod_id_from_filename(const std::filesystem::path& mod_filename) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_mod_id_from_filename(mod_filename);
+-}
+-
+-std::filesystem::path recomp::mods::get_mod_filename(const std::string& mod_id) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_mod_filename(mod_id);
+-}
+-
+-size_t recomp::mods::get_mod_order_index(const std::string& mod_id) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_mod_order_index(mod_id);
+-}
+-
+-size_t recomp::mods::get_mod_order_index(size_t mod_index) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_mod_order_index(mod_index);
+-}
+-
+-std::optional<recomp::mods::ModDetails> recomp::mods::get_details_for_mod(const std::string& mod_id) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_details_for_mod(mod_id);
+-}
+-
+-std::vector<recomp::mods::ModDetails> recomp::mods::get_all_mod_details(const std::string& mod_game_id) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_all_mod_details(mod_game_id);
+-}
+-
+-recomp::Version recomp::mods::get_mod_version(size_t mod_index) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_mod_version(mod_index);
+-}
+-
+-std::string recomp::mods::get_mod_id(size_t mod_index) {
+-    std::lock_guard lock { mod_context_mutex };
+-    return mod_context->get_mod_id(mod_index);
+-}
+-
+-void recomp::mods::set_mod_index(const std::string &mod_game_id, const std::string &mod_id, size_t index) {
+-    std::lock_guard lock{ mod_context_mutex };
+-    return mod_context->set_mod_index(mod_game_id, mod_id, index);
+-}
+-
+ bool wait_for_game_started(uint8_t* rdram, recomp_context* context) {
+     game_status.wait(GameStatus::None);
+ 
+@@ -654,38 +485,7 @@
+                     game_entry.on_init_callback(rdram, context);
+                 }
+ 
+-                uint32_t mod_ram_used = 0;
+-                if (!game_entry.mod_game_id.empty()) {
+-                    std::vector<recomp::mods::ModLoadErrorDetails> mod_load_errors;
+-                    {
+-                        std::lock_guard lock { mod_context_mutex };
+-                        mod_load_errors = mod_context->load_mods(game_entry, rdram, recomp::mod_rdram_start, mod_ram_used);
+-                    }
+-
+-                    if (!mod_load_errors.empty()) {
+-                        std::ostringstream mod_error_stream;
+-                        mod_error_stream << "Error loading mods:\n\n";
+-                        for (const auto& cur_error : mod_load_errors) {
+-                            auto mod_details = recomp::mods::get_details_for_mod(cur_error.mod_id);
+-                            if (mod_details) {
+-                                mod_error_stream << mod_details->display_name;
+-                            }
+-                            else {
+-                                mod_error_stream << cur_error.mod_id.c_str();
+-                            }
+-                            mod_error_stream << ": " << recomp::mods::error_to_string(cur_error.error);
+-                            if (!cur_error.error_param.empty()) {
+-                                mod_error_stream << " (" << cur_error.error_param.c_str() << ")";
+-                            }
+-                            mod_error_stream << "\n";                                
+-                        }
+-                        ultramodern::error_handling::message_box(mod_error_stream.str().c_str());
+-                        game_status.store(GameStatus::None);
+-                        return false;
+-                    }
+-                }
+-
+-                recomp::init_heap(rdram, recomp::mod_rdram_start + mod_ram_used);
++                recomp::init_heap(rdram, recomp::mod_rdram_start);
+ 
+                 save_type = game_entry.save_type;
+                 ultramodern::init_saving(rdram);
+@@ -762,44 +562,11 @@
+ 
+     ultramodern::set_message_queue_control(cfg.message_queue_control);
+ 
+-    recomp::mods::initialize_mods();
+-    recomp::mods::scan_mods();
+-
+-    // Allocate rdram without comitting it. Use a platform-specific virtual allocation function
+-    // that initializes to zero. Protect the region above the memory size to catch accesses to invalid addresses.
+-    uint8_t* rdram;
+-    bool alloc_failed;
+-#ifdef _WIN32
+-    rdram = reinterpret_cast<uint8_t*>(VirtualAlloc(nullptr, allocation_size, MEM_COMMIT | MEM_RESERVE, PAGE_NOACCESS));
+-    DWORD old_protect = 0;
+-    alloc_failed = (rdram == nullptr);
+-    if (!alloc_failed) {
+-        // VirtualProtect returns 0 on failure.
+-        alloc_failed = (VirtualProtect(rdram, mem_size, PAGE_READWRITE, &old_protect) == 0);
+-        if (alloc_failed) {
+-            VirtualFree(rdram, 0, MEM_RELEASE);
+-        }
+-    }
+-#else
+-    rdram = (uint8_t*)mmap(NULL, allocation_size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+-    alloc_failed = rdram == reinterpret_cast<uint8_t*>(MAP_FAILED);
+-    if (!alloc_failed) {
+-        // mprotect returns -1 on failure.
+-        alloc_failed = (mprotect(rdram, mem_size, PROT_READ | PROT_WRITE) == -1);
+-        if (alloc_failed) {
+-            munmap(rdram, allocation_size);
+-        }
+-    }
+-#endif
+-
+-    if (alloc_failed) {
+-        ultramodern::error_handling::message_box("Failed to allocate memory!");
++    auto* rdram = static_cast<uint8_t*>(std::calloc(1, recomp::mem_size));
++    if (!rdram) {
++        ultramodern::error_handling::message_box("Failed to allocate RDRAM.");
+         return;
+     }
+-
+-    recomp::register_heap_exports();
+-    recomp::mods::register_config_exports();
+-    recomp::mods::register_hook_exports();
+ 
+     std::thread game_thread{[](ultramodern::renderer::WindowHandle window_handle, uint8_t* rdram) {
+         debug_printf("[Recomp] Starting\n");
+@@ -828,17 +595,5 @@
+     ultramodern::join_thread_cleaner_thread();
+     ultramodern::join_saving_thread();
+     
+-    // Free rdram.
+-    bool free_failed;
+-#ifdef _WIN32
+-    // VirtualFree returns zero on failure.
+-    free_failed = (VirtualFree(rdram, 0, MEM_RELEASE) == 0);
+-#else
+-    // munmap returns -1 on failure.
+-    free_failed = (munmap(rdram, allocation_size) == -1);
+-#endif
+-
+-    if (free_failed) {
+-        printf("Failed to free rdram\n");
+-    }
+-}
++    std::free(rdram);
++}
+--- a/librecomp/include/librecomp/addresses.hpp
++++ b/librecomp/include/librecomp/addresses.hpp
+@@ -6,10 +6,7 @@
+ #include "recomp.h"
+ 
+ namespace recomp {
+-    // 512GB (kseg0 size)
+-    constexpr size_t mem_size = 512ULL * 1024ULL * 1024ULL;
+-    // 4GB (the full address space)
+-    constexpr size_t allocation_size = 4096ULL * 1024ULL * 1024ULL;
++    constexpr size_t mem_size = 32 * 1024 * 1024;
+     // We need a place in rdram to hold the PI handles, so pick an address in extended rdram
+     constexpr int32_t cart_handle = 0x80800000;
+     constexpr int32_t drive_handle = (int32_t)(cart_handle + sizeof(OSPiHandle));
+--- a/ultramodern/include/ultramodern/renderer_context.hpp
++++ b/ultramodern/include/ultramodern/renderer_context.hpp
+@@ -54,7 +54,7 @@
+             auto operator<=>(const WindowHandle&) const = default;
+         };
+ // TODO add a native window handle option here (Display/Window for x11 and ANativeWindow for Android) as a compile-time option.
+-#elif defined(__linux__) || defined(__ANDROID__)
++#elif defined(__linux__) || defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+         using WindowHandle = SDL_Window*;
+ #elif defined(__APPLE__)
+         struct WindowHandle {
+--- a/ultramodern/src/threads.cpp
++++ b/ultramodern/src/threads.cpp
+@@ -133,6 +133,9 @@
+     //         break;
+     // }
+ }
++#elif defined(__EMSCRIPTEN__)
++void ultramodern::set_native_thread_name(const std::string&) {}
++void ultramodern::set_native_thread_priority(ThreadPriority) {}
+ #elif defined(__APPLE__)
+ void ultramodern::set_native_thread_name(const std::string& name) {
+     if (name.length() > 15) {
+--- a/librecomp/src/pi.cpp
++++ b/librecomp/src/pi.cpp
+@@ -11,6 +11,8 @@
+ #include <ultramodern/ultra64.h>
+ #include <ultramodern/ultramodern.hpp>
+ 
++void web_persist_save();
++
+ static std::vector<uint8_t> rom;
+ 
+ bool recomp::is_rom_loaded() {
+@@ -128,7 +130,9 @@
+     if (!saving_failed) {
+         saving_failed = !recomp::finalize_output_file_with_backup(ultramodern::get_save_file_path());
+     }
+-    if (saving_failed) {
++    if (!saving_failed) {
++        web_persist_save();
++    } else {
+         ultramodern::error_handling::message_box("Failed to write to the save file. Check your file permissions and whether the save folder has been moved to Dropbox or similar, as this can cause issues.");
+     }
+ }
+--- a/ultramodern/src/events.cpp
++++ b/ultramodern/src/events.cpp
+@@ -609,6 +609,7 @@
+         throw std::runtime_error("Failed to initialize the renderer");
+     }
+ 
++    set_dummy_vi(false);
+     events_context.vi.thread = std::thread{ vi_thread_func };
+ }
+ 
